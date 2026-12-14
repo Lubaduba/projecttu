@@ -226,11 +226,10 @@ def open_new_window(event_data):
         new_win.destroy()
 
     new_win.protocol("WM_DELETE_WINDOW", on_close)
-    close_btn = tk.Button(new_win, text="Close", command=on_close)
-    close_btn.pack(pady=(2, 10))
 
 
 def update_display():
+    # Puhastab vanad nupud eelmistest uuendustest, et need ei dubleeruks
     for widget in events_frame.winfo_children():
         widget.destroy()
 
@@ -243,9 +242,11 @@ def update_display():
         else:
             time_text = f"{-(days)} päevi tagasi"
 
+        # uus frame iga sündmuse jaoks, et nupud oleksid üksteisest eraldatud. Events_frame alakonteiner
         row_frame = tk.Frame(events_frame, bg="#f8f9fa")
-        row_frame.pack(fill="x", pady=2, padx=2)
+        row_frame.pack(fill="x", pady=2, padx=2) #pack, et täidaks akna
 
+        #teeb tervet rida nupuks
         row_button = tk.Button(
             row_frame,
             text=f"• {event['name']} ({event['date_str']}) — {time_text}",
@@ -259,6 +260,7 @@ def update_display():
         )
         row_button.pack(side="left", fill="x", expand=True)
 
+        #rea lõppus linnuke
         done_arrow_btn = tk.Button(
             row_frame,
             text="✓",
@@ -274,42 +276,44 @@ def update_display():
         done_arrow_btn.pack(side="right")
 
 
-# Peaaken
+# Loob peaakna
 root = tk.Tk()
 root.title("Sündmuste saavutaja")
 root.geometry("400x600")
 
+# Pealkiri 1 (Nimi)
 tk.Label(root, text="Sündmus: ", font=("Arial", 10, "bold")).pack(pady=(15, 0))
 name_entry = tk.Entry(root, width=30, font=("Arial", 11))
 name_entry.pack(pady=5)
 
+# Pealkiri 2 (Kuupäev)
 tk.Label(root, text="Kuupäev (DD.MM.YYYY):", font=("Arial", 10, "bold")).pack(pady=(5, 0))
 date_entry = tk.Entry(root, width=30, font=("Arial", 11))
 date_entry.pack(pady=5)
 
+# Pealkiri 3 (Sub goals)
 tk.Label(root, text="Täpsustus", font=("Arial", 10, "bold")).pack(pady=(5, 0))
 subby = tk.Entry(root, width=30, font=("Arial", 11))
 subby.pack(pady=5)
 
-submit_btn = tk.Button(
-    root,
-    text="Lisa sündmus: ",
-    command=add_event,
-    bg="#4CAF50",
-    fg="white",
-    font=("Arial", 10, "bold"),
-)
+#"Lisa sündmus" nupp
+submit_btn = tk.Button(root, text="Lisa sündmus: ", command=add_event, bg="#4CAF50", fg="white", font=("Arial", 10, "bold"))
 submit_btn.pack(pady=10)
 
+#Väljastab tagasisidet
 status_label = tk.Label(root, text="", font=("Arial", 9))
 status_label.pack(pady=2)
 
+# Pealkiri konteineri kohal
 tk.Label(root, text="Salvestatud sündmused: ", font=("Arial", 10, "bold")).pack(pady=(15, 0))
 
+#Loetelu frame
 events_frame = tk.Frame(root, bg="white")
 events_frame.pack(fill="both", expand=True, padx=10, pady=10)
 
+# Loeb eelnevad andmed failist ja uuendab ekraani käivitamisel
 load_events()
 update_display()
 
+# Alustab rakenduse tsüklit
 root.mainloop()
