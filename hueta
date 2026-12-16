@@ -1,0 +1,282 @@
+import tkinter as tk
+from datetime import datetime, date
+import os
+
+# Teema: Sihtmärgi saavutamise programm
+# Osalejad: Kirill Šadrin ja Maksim Malõšev
+# Projekt on suunatud aidata planeerida oma graafikut
+# Töös olid kasutatud vabad allikad ja python dokumentatsioon koos tehisaruga
+# Kõik muutujad koodis on inglise keelsed või on inspireeritud mõnest inglise keele sõnast
+# Kõik seletused on kirjutatud eesti keeles
+
+DATA_FILE = "events.txt"
+all_events = []
+
+
+def parse_sub_goals(raw_text):
+    # Muudab teksti (nt "1:Ülesanne 1;0:Ülesanne 2") listiks sõnastikest: [{"text": ..., "done": ...}]
+    goals = []
+    if not raw_text:
+        return goals
+
+    for item in raw_text.split(";"):
+        item = item.strip()
+        if not item:
+            continue
+
+        # Kui tekstil on alguses "1:" või "0:", loeb staatuse sealt; muidu loeb tegemata ülesandeks
+        if item.startswith("1:"):
+            goals.append({"text": item[2:], "done": True})
+        elif item.startswith("0:"):
+            goals.append({"text": item[2:], "done": False})
+        else:
+            goals.append({"text": item, "done": False})
+
+    return goals
+
+
+def format_sub_goals(goals):
+    # Muudab alam-eesmärkide listi tagasi üheks tekstiks, et salvestada faili events.txt
+    parts = []
+    for g in goals:
+        flag = "1" if g["done"] else "0"
+        # Asendab ; ja |, et need ei rikuks faili formaati
+        clean_text = g["text"].replace(";", ",").replace("|", "/")
+        parts.append(f"{flag}:{clean_text}")
+    return ";".join(parts)
+
+
+def load_events():
+    """Loeb tekstifailist ja muudab need andmeteks"""
+    all_events.clear()
+    if os.path.exists(DATA_FILE):
+        with open(DATA_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+
+                parts = line.split("|")
+                if len(parts) >= 2:
+                    name = parts[0]
+                    date_str = parts[1]
+                    sub_raw = parts[2] if len(parts) > 2 else ""
+
+                    try:
+                        event_date = datetime.strptime(date_str, "%d.%m.%Y").date()
+                        today = date.today()
+                        delta = event_date - today
+
+                        event_record = {
+                            "name": name,
+                            "date_str": date_str,
+                            "date_obj": event_date,
+                            "days_left": delta.days,
+                            "sub_goals": parse_sub_goals(sub_raw),
+                        }
+                        all_events.append(event_record)
+                    except ValueError:
+                        pass
+
+            all_events.sort(key=lambda x: x["date_obj"])
+
+
+def save_events():
+    # Salvestab sündmused ja alam-eesmärgid faili events.txt
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        for event in all_events:
+            sub_str = format_sub_goals(event["sub_goals"])
+            f.write(f"{event['name']}|{event['date_str']}|{sub_str}\n")
+
+
+def add_event():
+    name = name_entry.get().strip()
+    date_text = date_entry.get().strip()
+    sub_text = subby.get().strip()
+
+    if not name:
+        status_label.config(text="Please enter an event name.", fg="red")
+        return
+
+    parts = date_text.split(".")
+    if len(parts) == 3 and all(p.isdigit() for p in parts):
+        try:
+            event_date = datetime.strptime(date_text, "%d.%m.%Y").date()
+            today = date.today()
+            delta = event_date - today
+            days_remaining = delta.days
+
+            event_record = {
+                "name": name,
+                "date_str": date_text,
+                "date_obj": event_date,
+                "days_left": days_remaining,
+                "sub_goals": parse_sub_goals(sub_text),
+            }
+
+            all_events.append(event_record)
+            all_events.sort(key=lambda x: x["date_obj"])
+            save_events()
+
+            name_entry.delete(0, tk.END)
+            date_entry.delete(0, tk.END)
+            subby.delete(0, tk.END)
+
+            update_display()
+            status_label.config(text="Salvestatud!", fg="green")
+            return
+
+        except ValueError:
+            status_label.config(
+                text="Invalid date! (Check for impossible days like Feb 31)", fg="red"
+            )
+            return
+
+    status_label.config(text="Vale viis, kasutage PP.KK.AAAA", fg="red")
+
+
+def open_new_window(event_data):
+    new_win = tk.Toplevel(root)
+    new_win.title(f"Täpsemalt: {event_data['name']}")
+    new_win.geometry("360x300")
+
+    tasks = event_data["sub_goals"]
+
+    # Sisestusväli uue alam-eesmärgi kirjutamiseks
+    entry = tk.Entry(new_win, font=("Arial", 11))
+    entry.pack(fill="x", padx=12, pady=(10, 4))
+
+    list_frame = tk.Frame(new_win)
+    list_frame.pack(fill="both", expand=True)
+
+    def toggle_complete(task):
+        # Vahetab ülesande tehtud/tegemata staatust ja salvestab faili
+        task["done"] = not task["done"]
+        save_events()
+        show_tasks()
+
+    def add_sub_goal():
+        new_goal = entry.get().strip()
+        if not new_goal:
+            return
+        tasks.append({"text": new_goal, "done": False})
+        entry.delete(0, tk.END)
+        save_events()
+        show_tasks()
+
+    def show_tasks():
+        # Kustutab vanad read enne uuesti joonistamist, et vältida topelt ridu
+        for widget in list_frame.winfo_children():
+            widget.destroy()
+
+        add_btn = tk.Button(
+            list_frame,
+            text="Lisa alam-eesmärk",
+            font=("Arial", 10),
+            command=add_sub_goal,
+        )
+
+        # Kui alam-eesmärke pole, näitab ainult lisamise nuppu
+        if len(tasks) == 0:
+            add_btn.pack(pady=20)
+            return
+
+        for task in tasks:
+            is_done = task["done"]
+            bg = "#d4edda" if is_done else "#f0f0f0"
+            fg = "#155724" if is_done else "black"
+            font_style = ("Arial", 11, "overstrike") if is_done else ("Arial", 11)
+            btn_text = "Taasta" if is_done else "Valmis"
+
+            row = tk.Frame(list_frame, bg=bg, padx=8, pady=6)
+            row.pack(fill="x", padx=12, pady=5)
+
+            lbl = tk.Label(
+                row,
+                text=task["text"],
+                bg=bg,
+                fg=fg,
+                font=font_style,
+                wraplength=210,
+                justify="left",
+                anchor="w",
+            )
+            lbl.pack(side="left", fill="x", expand=True)
+
+            # t=task hoiab iga nupu jaoks õiget ülesannet (muidu võtaks tsükli lõpus viimase)
+            done_btn = tk.Button(row, text=btn_text, command=lambda t=task: toggle_complete(t))
+            done_btn.pack(side="right", padx=(8, 0))
+
+        add_btn.pack(pady=(8, 12))
+
+    # Salvestab ka siis, kui kasutaja sulgeb alamakna ristist
+    new_win.protocol("WM_DELETE_WINDOW", lambda: (save_events(), new_win.destroy()))
+
+    show_tasks()
+
+
+def update_display():
+    for widget in events_frame.winfo_children():
+        widget.destroy()
+
+    for event in all_events:
+        days = event["days_left"]
+        if days > 0:
+            time_text = f"{days} päevi on jäänud"
+        elif days == 0:
+            time_text = "Täna!"
+        else:
+            time_text = f"{-(days)} päevi tagasi"
+
+        row_button = tk.Button(
+            events_frame,
+            text=f"• {event['name']} ({event['date_str']}) — {time_text}",
+            command=lambda e=event: open_new_window(e),
+            anchor="w",
+            relief="flat",
+            bg="#f8f9fa",
+            activebackground="#e9ecef",
+            padx=10,
+            pady=6,
+        )
+        row_button.pack(fill="x", pady=2, padx=2)
+
+
+root = tk.Tk()
+root.title("Sündmuste saavutaja")
+root.geometry("400x600")
+
+tk.Label(root, text="Sündmus: ", font=("Arial", 10, "bold")).pack(pady=(15, 0))
+name_entry = tk.Entry(root, width=30, font=("Arial", 11))
+name_entry.pack(pady=5)
+
+tk.Label(root, text="Kuupäev (DD.MM.YYYY):", font=("Arial", 10, "bold")).pack(pady=(5, 0))
+date_entry = tk.Entry(root, width=30, font=("Arial", 11))
+date_entry.pack(pady=5)
+
+tk.Label(root, text="Täpsustus", font=("Arial", 10, "bold")).pack(pady=(5, 0))
+subby = tk.Entry(root, width=30, font=("Arial", 11))
+subby.pack(pady=5)
+
+submit_btn = tk.Button(
+    root,
+    text="Lisa sündmus: ",
+    command=add_event,
+    bg="#4CAF50",
+    fg="white",
+    font=("Arial", 10, "bold"),
+)
+submit_btn.pack(pady=10)
+
+status_label = tk.Label(root, text="", font=("Arial", 9))
+status_label.pack(pady=2)
+
+tk.Label(root, text="Salvestatud sündmused: ", font=("Arial", 10, "bold")).pack(pady=(15, 0))
+
+events_frame = tk.Frame(root, bg="white")
+events_frame.pack(fill="both", expand=True, padx=10, pady=10)
+
+load_events()
+update_display()
+
+root.mainloop()
